@@ -137,6 +137,8 @@ public sealed class MenuBarWindow : Window
         _userButton.MouseRightButtonUp += (_, e) => { e.Handled = true; LogoPicker.Choose(); };
         _userButton.ToolTip = "Botão direito: trocar a logo";
 
+        _lights = WindowLights();
+        _left.Items.Children.Add(_lights);
         _app = new TextBlock { FontWeight = FontWeights.SemiBold, MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis };
         _appButton = Item(_left, _app, "App em foco", OpenAppMenu);
         _appMenus = new StackPanel { Orientation = Orientation.Horizontal };
@@ -462,6 +464,7 @@ public sealed class MenuBarWindow : Window
         _user.Visibility = s.TopBarShowUser ? Visibility.Visible : Visibility.Collapsed;
         _appButton.Visibility = s.TopBarShowApp ? Visibility.Visible : Visibility.Collapsed;
         _appMenus.Visibility = _appButton.Visibility;
+        ShowLights();
         _memoryButton.Visibility = s.TopBarShowMemory ? Visibility.Visible : Visibility.Collapsed;
         _hmeButton.Visibility = s.TopBarShowHme ? Visibility.Visible : Visibility.Collapsed;
         foreach (var t in new[] { _user, _app, _memory, _clock }) t.Foreground = t == _user || t == _app ? _left.Text : _right.Text;
@@ -579,7 +582,84 @@ public sealed class MenuBarWindow : Window
     public void OnFocus(string app, IntPtr window)
     {
         _app.Text = app;
+        _focusWindow = window;
+        ShowLights();
         FillAppMenus(window);
+    }
+
+    // ---------------------------------------------------------------- window dots (close, minimize, maximize)
+
+    StackPanel _lights = null!;
+    IntPtr _focusWindow;
+    readonly Border[] _dots = new Border[3];
+
+    internal enum WindowAction { Close, Minimize, Maximize }
+
+    const uint WM_SYSCOMMAND = 0x0112;
+    const int SC_CLOSE = 0xF060, SC_MINIMIZE = 0xF020, SC_MAXIMIZE = 0xF030, SC_RESTORE = 0xF120;
+
+    /// <summary>The system command a title-bar button would send: the app still gets to ask "save before closing?".</summary>
+    internal static int SysCommand(WindowAction action, bool zoomed) => action switch
+    {
+        WindowAction.Close => SC_CLOSE,
+        WindowAction.Minimize => SC_MINIMIZE,
+        _ => zoomed ? SC_RESTORE : SC_MAXIMIZE,
+    };
+
+    /// <summary>Whether the window offers the action at all (no minimize or maximize box: that dot is faded).</summary>
+    internal static bool Offers(WindowAction action, long style) => action switch
+    {
+        WindowAction.Minimize => (style & 0x00020000) != 0, // WS_MINIMIZEBOX
+        WindowAction.Maximize => (style & 0x00010000) != 0, // WS_MAXIMIZEBOX
+        _ => true,
+    };
+
+    StackPanel WindowLights()
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 2, 0) };
+        var colors = new[] { Color.FromRgb(0xFF, 0x5F, 0x57), Color.FromRgb(0xFE, 0xBC, 0x2E), Color.FromRgb(0x28, 0xC8, 0x40) };
+        var marks = new[] { "\u00D7", "\u2212", "+" };
+        var names = new[] { "Fechar a janela", "Minimizar a janela", "Maximizar ou restaurar a janela" };
+        var glyphs = new List<TextBlock>();
+        for (int i = 0; i < 3; i++)
+        {
+            var action = (WindowAction)i;
+            var mark = new TextBlock
+            {
+                Text = marks[i], FontSize = 10, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromArgb(0x99, 0, 0, 0)),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -2, 0, 0), Visibility = Visibility.Hidden,
+            };
+            glyphs.Add(mark);
+            var dot = new Border
+            {
+                Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Margin = new Thickness(i == 0 ? 0 : 7, 0, 0, 0),
+                Background = new SolidColorBrush(colors[i]), Child = mark, Cursor = System.Windows.Input.Cursors.Hand,
+            };
+            AutomationProperties.SetName(dot, names[i]);
+            dot.MouseLeftButtonUp += (_, e) => { e.Handled = true; Act(action); };
+            _dots[i] = dot;
+            panel.Children.Add(dot);
+        }
+        // the marks appear over the whole group, as on a Mac
+        panel.MouseEnter += (_, _) => glyphs.ForEach(g => g.Visibility = Visibility.Visible);
+        panel.MouseLeave += (_, _) => glyphs.ForEach(g => g.Visibility = Visibility.Hidden);
+        return panel;
+    }
+
+    void ShowLights()
+    {
+        bool on = SettingsStore.Current.TopBarWindowButtons && _focusWindow != IntPtr.Zero && Win32.IsWindow(_focusWindow);
+        _lights.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        if (!on) return;
+        long style = Win32.GetStyle(_focusWindow);
+        for (int i = 0; i < 3; i++) _dots[i].Opacity = Offers((WindowAction)i, style) ? 1 : 0.35;
+    }
+
+    void Act(WindowAction action)
+    {
+        var w = _focusWindow;
+        if (w == IntPtr.Zero || !Win32.IsWindow(w) || !Offers(action, Win32.GetStyle(w))) return;
+        Win32.PostMessage(w, WM_SYSCOMMAND, new IntPtr(SysCommand(action, Win32.IsZoomed(w))), IntPtr.Zero);
     }
 
     public void OnData()

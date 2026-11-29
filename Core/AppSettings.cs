@@ -130,6 +130,8 @@ public sealed class AppSettings
     public string TopBarUserName { get; set; } = "";
     public bool TopBarShowUser { get; set; } = true;
     public bool TopBarShowApp { get; set; } = true;
+    /// <summary>Close, minimize and maximize dots for the focused window, left of its name (as on a Mac).</summary>
+    public bool TopBarWindowButtons { get; set; }
     public bool TopBarShowMemory { get; set; } = true;
     /// <summary>Battery of wireless mice and headsets read from their receivers.</summary>
     public bool TopBarShowBatteries { get; set; } = true;

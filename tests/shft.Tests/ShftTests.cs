@@ -894,3 +894,27 @@ public class TopWindowTests
     [Fact] public void Desktop_means_nothing_full_screen() =>
         Assert.Equal(Monitors.Layer.Covered, Monitors.Classify(new RECT(-1080, -394, 1920, 1526), Main, "Progman", Popup, 0, false));
 }
+
+public class WindowDotsTests
+{
+    [Fact] public void Window_dots_are_off_by_default() => Assert.False(new AppSettings().TopBarWindowButtons);
+
+    [Fact]
+    public void Dots_send_the_title_bar_commands()
+    {
+        Assert.Equal(0xF060, Shft.Bar.MenuBarWindow.SysCommand(Shft.Bar.MenuBarWindow.WindowAction.Close, false));
+        Assert.Equal(0xF020, Shft.Bar.MenuBarWindow.SysCommand(Shft.Bar.MenuBarWindow.WindowAction.Minimize, false));
+        Assert.Equal(0xF030, Shft.Bar.MenuBarWindow.SysCommand(Shft.Bar.MenuBarWindow.WindowAction.Maximize, zoomed: false));
+        Assert.Equal(0xF120, Shft.Bar.MenuBarWindow.SysCommand(Shft.Bar.MenuBarWindow.WindowAction.Maximize, zoomed: true));
+    }
+
+    [Fact]
+    public void Dialog_without_min_and_max_boxes_offers_only_close()
+    {
+        const long Dialog = 0x94C80000; // popup, caption, sysmenu: no minimize or maximize box
+        Assert.True(Shft.Bar.MenuBarWindow.Offers(Shft.Bar.MenuBarWindow.WindowAction.Close, Dialog));
+        Assert.False(Shft.Bar.MenuBarWindow.Offers(Shft.Bar.MenuBarWindow.WindowAction.Minimize, Dialog));
+        Assert.False(Shft.Bar.MenuBarWindow.Offers(Shft.Bar.MenuBarWindow.WindowAction.Maximize, Dialog));
+        Assert.True(Shft.Bar.MenuBarWindow.Offers(Shft.Bar.MenuBarWindow.WindowAction.Maximize, 0x17CF0000)); // Brave
+    }
+}
