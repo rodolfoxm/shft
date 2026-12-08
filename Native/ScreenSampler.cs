@@ -9,7 +9,6 @@ namespace Shft.Native;
 /// <summary>Reads what is on screen, for the glass panels and the adaptive top bar.</summary>
 public static class ScreenSampler
 {
-    const uint WDA_NONE = 0, WDA_EXCLUDEFROMCAPTURE = 0x11;
     const int HALFTONE = 4;
     const uint SRCCOPY = 0x00CC0020;
 
@@ -39,24 +38,6 @@ public static class ScreenSampler
             if (dib != IntPtr.Zero) DeleteObject(dib);
             DeleteDC(dc);
             ReleaseDC(IntPtr.Zero, screen);
-        }
-    }
-
-    /// <summary>
-    /// What lies under our own windows. Display affinity makes Windows leave them out of screen reads for a moment;
-    /// they stay on the monitor as they are. Null on failure (the caller falls back).
-    /// </summary>
-    public static async Task<byte[]?> CaptureBehind(IReadOnlyList<IntPtr> windows, RECT r, int w, int h)
-    {
-        try
-        {
-            foreach (var hwnd in windows) SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
-            await Task.Delay(30); // one composed frame; measured at 13 ms on this PC
-            return Capture(r, w, h);
-        }
-        finally
-        {
-            foreach (var hwnd in windows) SetWindowDisplayAffinity(hwnd, WDA_NONE);
         }
     }
 
@@ -121,7 +102,6 @@ public static class ScreenSampler
         public uint biCompression, biSizeImage; public int biXPelsPerMeter, biYPelsPerMeter; public uint biClrUsed, biClrImportant;
     }
 
-    [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hwnd);
     [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
     [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);

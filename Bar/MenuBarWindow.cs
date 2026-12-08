@@ -641,27 +641,42 @@ public sealed class MenuBarWindow : Window
     // ---------------------------------------------------------------- adaptive colour
 
     /// <summary>Reads what is behind the bar and picks each end's colours. The read leaves this window on screen.</summary>
-    public async Task SampleAsync()
+    public Task SampleAsync()
     {
         var s = SettingsStore.Current;
-        if (s.TopBarStyle != TopBarStyle.Adaptive || !IsVisible || _rect.Width <= 0) return;
-        int w = Math.Min(320, _rect.Width / 6);
-        var px = await ScreenSampler.CaptureBehind(new[] { _hwnd }, _rect, w, 2);
-        if (px == null)
+        if (s.TopBarStyle != TopBarStyle.Adaptive || !IsVisible || _rect.Width <= 0) return Task.CompletedTask;
+        // Read the screen in the bar's own empty middle, where it paints nothing (1/255 fill): what is behind shows
+        // through as it is. Hiding the bar from captures to look behind it made it flicker in Discord and OBS streams.
+        int leftEnd = _rect.Left + (int)((_left.Host.ActualWidth + 12) * _monitor.Scale);
+        int rightStart = _rect.Right - (int)((_right.Host.ActualWidth + 12) * _monitor.Scale);
+        if (GapPatches(_rect, leftEnd, rightStart, 160) is not { } gap) return Task.CompletedTask; // bar full: keep the look
+        const int w = 32;
+        var lp = ScreenSampler.Capture(gap.Left, w, 2);
+        var rp = ScreenSampler.Capture(gap.Right, w, 2);
+        if (lp == null || rp == null)
         {
             // Nothing readable (secure desktop, protected content): the scrim keeps text legible.
             bool dark = !Theme.Resolve(s).IsDark;
             _left.Paint(dark, true, true);
             _right.Paint(dark, true, true);
-            return;
+            return Task.CompletedTask;
         }
-        double perPixel = w / Math.Max(1, ActualWidth);
-        int leftEnd = Math.Clamp((int)((_left.Host.ActualWidth + 12) * perPixel), 1, w);
-        int rightStart = Math.Clamp(w - (int)((_right.Host.ActualWidth + 12) * perPixel), 0, w - 1);
-        var l = AdaptiveContrast.Decide(AdaptiveContrast.Luminances(px, 0, leftEnd), _left.Dark);
-        var r = AdaptiveContrast.Decide(AdaptiveContrast.Luminances(px, rightStart, w - rightStart), _right.Dark);
+        var l = AdaptiveContrast.Decide(AdaptiveContrast.Luminances(lp, 0, w), _left.Dark);
+        var r = AdaptiveContrast.Decide(AdaptiveContrast.Luminances(rp, 0, w), _right.Dark);
         _left.Paint(l.DarkText, l.Scrim && s.TopBarScrim, true);
         _right.Paint(r.DarkText, r.Scrim && s.TopBarScrim, true);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Two patches of the bar's empty middle, next to the left and the right group (up to <paramref name="max"/> px
+    /// each); null when the groups leave less than 32 px between them.
+    /// </summary>
+    internal static (RECT Left, RECT Right)? GapPatches(RECT bar, int leftEnd, int rightStart, int max)
+    {
+        int width = Math.Min(max, (rightStart - leftEnd) / 2);
+        if (width < 16) return null;
+        return (new RECT(leftEnd, bar.Top, leftEnd + width, bar.Bottom), new RECT(rightStart - width, bar.Top, rightStart, bar.Bottom));
     }
 
     protected override void OnClosed(EventArgs e)

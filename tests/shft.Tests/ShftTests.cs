@@ -894,3 +894,35 @@ public class TopWindowTests
     [Fact] public void Desktop_means_nothing_full_screen() =>
         Assert.Equal(Monitors.Layer.Covered, Monitors.Classify(new RECT(-1080, -394, 1920, 1526), Main, "Progman", Popup, 0, false));
 }
+
+public class AdaptiveBarSampleTests
+{
+    static readonly RECT Bar = new(0, 0, 1920, 32);
+
+    [Fact] // reads its own empty middle, next to each group: never hides from captures (Discord/OBS flicker)
+    public void Patches_sit_in_the_empty_middle_next_to_each_group()
+    {
+        var p = Shft.Bar.MenuBarWindow.GapPatches(Bar, 400, 1300, 160)!.Value;
+        Assert.Equal(new RECT(400, 0, 560, 32), p.Left);
+        Assert.Equal(new RECT(1140, 0, 1300, 32), p.Right);
+    }
+
+    [Fact] public void Narrow_gap_shares_it() =>
+        Assert.Equal(new RECT(900, 0, 950, 32), Shft.Bar.MenuBarWindow.GapPatches(Bar, 900, 1000, 160)!.Value.Left);
+
+    [Fact] public void Bar_full_of_items_keeps_its_look() =>
+        Assert.Null(Shft.Bar.MenuBarWindow.GapPatches(Bar, 900, 920, 160));
+
+    [Fact]
+    public void No_shft_window_is_hidden_from_captures()
+    {
+        var root = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        var hits = System.IO.Directory.EnumerateFiles(root, "*.cs", System.IO.SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{System.IO.Path.DirectorySeparatorChar}obj{System.IO.Path.DirectorySeparatorChar}")
+                     && !f.Contains($"{System.IO.Path.DirectorySeparatorChar}tools{System.IO.Path.DirectorySeparatorChar}")
+                     && !f.Contains($"{System.IO.Path.DirectorySeparatorChar}tests{System.IO.Path.DirectorySeparatorChar}"))
+            .Where(f => System.IO.File.ReadAllText(f).Contains("SetWindowDisplayAffinity"))
+            .ToList();
+        Assert.Empty(hits);
+    }
+}
