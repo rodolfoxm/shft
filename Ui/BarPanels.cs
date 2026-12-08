@@ -14,6 +14,7 @@ namespace Shft.Ui;
 public sealed class NotificationsPanel : FlyoutWindow
 {
     readonly StackPanel _list = new();
+    readonly Button _clear;
 
     public NotificationsPanel()
     {
@@ -25,7 +26,8 @@ public sealed class NotificationsPanel : FlyoutWindow
         AutomationProperties.SetName(quiet, "Não perturbe");
         quiet.ToolTip = "Não perturbe";
         actions.Children.Add(quiet);
-        actions.Children.Add(FlatButton(new TextBlock { Text = "Limpar tudo", FontSize = 12 }, () => _ = NotificationService.Instance.ClearAsync(), 8));
+        _clear = FlatButton(new TextBlock { Text = "Limpar tudo", FontSize = 12 }, () => _ = NotificationService.Instance.ClearAsync(), 8);
+        actions.Children.Add(_clear);
         DockPanel.SetDock(actions, System.Windows.Controls.Dock.Right);
         header.Children.Add(actions);
         header.Children.Add(new TextBlock { Text = "Notificações", FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
@@ -49,16 +51,32 @@ public sealed class NotificationsPanel : FlyoutWindow
         _ = service.RefreshAsync();
     }
 
+    /// <summary>Nothing to show: one card the size of a notification, not a blank stretch with a line in the middle.</summary>
+    static Border EmptyCard(bool available)
+    {
+        var icon = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Margin = new Thickness(0, 0, 12, 0), Child = Glyph.Text(Glyph.Bell, 15) };
+        icon.SetResourceReference(Border.BackgroundProperty, "TileBrush");
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = available ? "Tudo em dia" : "Sem acesso às notificações", FontWeight = FontWeights.SemiBold });
+        text.Children.Add(Subtle(available ? "Nenhuma notificação nova." : "O Windows não liberou o acesso às notificações."));
+        var row = new DockPanel();
+        DockPanel.SetDock(icon, System.Windows.Controls.Dock.Left);
+        row.Children.Add(icon);
+        row.Children.Add(text);
+        var card = new Border { CornerRadius = new CornerRadius(BareWanted ? 16 : 12), Padding = new Thickness(10), Margin = new Thickness(0, 0, 0, 6), Child = row };
+        card.SetResourceReference(Border.BackgroundProperty, GroupBrushKey);
+        MarkGroup(card);
+        return card;
+    }
+
     void Fill()
     {
         _list.Children.Clear();
         var service = NotificationService.Instance;
+        _clear.Visibility = service.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed; // nothing to clear
         if (service.Items.Count == 0)
         {
-            var empty = Subtle(service.Available ? "Nenhuma notificação" : "O Windows não liberou o acesso às notificações.");
-            empty.HorizontalAlignment = HorizontalAlignment.Center;
-            empty.Margin = new Thickness(0, 46, 0, 46);
-            _list.Children.Add(empty);
+            _list.Children.Add(EmptyCard(service.Available));
             return;
         }
         foreach (var n in service.Items)
